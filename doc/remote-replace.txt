@@ -1,0 +1,173 @@
+*remote-replace.txt*  Replace text from another location quickly
+
+Author:  zmunk
+License: Same terms as Vim itself (see |license|)
+
+==============================================================================
+CONTENTS                                            *remote-replace-contents*
+
+    1. Introduction .................... |remote-replace-introduction|
+    2. Installation .................... |remote-replace-installation|
+    3. Configuration ................... |remote-replace-configuration|
+    4. Usage ........................... |remote-replace-usage|
+    5. Limitations ..................... |remote-replace-limitations|
+    6. API ............................. |remote-replace-api|
+
+==============================================================================
+INTRODUCTION                                    *remote-replace-introduction*
+
+remote-replace.nvim is a Neovim plugin that enables a two-step replacement
+workflow:
+
+1. Select the text you want to replace and trigger the operator
+2. Navigate elsewhere, select the replacement text, and execute
+
+This is useful when you need to replace text with content from another part
+of your file without manually yanking and pasting.
+
+==============================================================================
+INSTALLATION                                    *remote-replace-installation*
+
+Using lazy.nvim: >lua
+
+    {
+      'zmunk/remote-replace.nvim',
+      opts = {
+        mappings = {
+          operator = "gP",
+          execute_visual = "<CR>",
+        },
+      },
+    }
+<
+
+==============================================================================
+CONFIGURATION                                  *remote-replace-configuration*
+
+                                                     *remote-replace.setup()*
+remote-replace.setup({opts})
+    Configure the plugin with custom settings.
+
+    Parameters: ~
+        {opts} (table) Configuration options
+
+    Valid keys for {opts}: ~
+
+    {mappings} (table)
+        Keymapping configuration.
+
+        NOTE: no keymappings are set by default if not configured.
+
+        {operator} (string|nil)
+            Keymapping to initiate the replacement operation.
+            Works in both visual and normal mode (with motions).
+            Default: nil
+
+        {execute_visual} (string|nil)
+            Keymapping to execute the replacement while in visual mode
+            at the replacement text location.
+            Default: nil
+
+    Example: >lua
+        require('remote-replace').setup({
+          mappings = {
+            operator = "gP",
+            execute_visual = "<CR>",
+          }
+        })
+<
+
+==============================================================================
+USAGE                                                  *remote-replace-usage*
+
+Basic Workflow~
+
+1. In visual mode, select the text you want to replace
+2. Press your configured operator key (e.g., `gP`)
+3. Navigate to the replacement text and select it in visual mode
+4. Press your configured execute key (e.g., `<CR>`)
+
+Example~
+
+Given this text: >
+    let foo = "old value"
+    -- several lines
+    let bar = "new value"
+<
+
+To replace "old value" with "new value":
+
+1. Visually select `"old value"`
+2. Press `gP`
+3. Navigate down and visually select `"new value"`
+4. Press `<CR>`
+
+Result: >
+    let foo = "new value"
+    -- several lines
+    let bar = "new value"
+<
+
+With Text Objects (Normal Mode)~
+
+The operator also works with Vim motions in normal mode:
+
+1. Position cursor on target text
+2. Press `gP` followed by a motion
+   (e.g., `gPiw` for inner word, `gPi"` for inside quotes)
+3. Navigate and select replacement text
+4. Press `<CR>`
+
+==============================================================================
+LIMITATIONS                                      *remote-replace-limitations*
+
+- Only supports single-line text selections (both target and replacement)
+- Only supports characterwise motions (not linewise or blockwise)
+- The replacement text must be selected in visual mode
+
+==============================================================================
+API                                                      *remote-replace-api*
+
+                                          *remote-replace.remote_replace_start*
+remote-replace.remote_replace_start({motion_type})
+    Start a remote replacement operation.
+
+    Parameters: ~
+        {motion_type} (string) The type of motion ("char" is supported)
+
+    This function stores the current visual selection as the target for
+    replacement and prompts the user to select the replacement text.
+
+                                       *remote-replace.remote_replace_execute*
+remote-replace.remote_replace_execute()
+    Execute a pending remote replacement operation.
+
+    Replaces the previously marked target text with the currently selected
+    text. This function should be called while in visual mode with the
+    replacement text selected.
+
+Custom Keymappings~
+
+If you prefer to create custom keymappings, you can call the functions
+directly: >lua
+
+    local remote_replace = require('remote-replace')
+
+    -- Visual mode mapping to start operation
+    vim.keymap.set('v', 'gP', function()
+      remote_replace.remote_replace_start("char")
+    end, { noremap = true })
+
+    -- Normal mode mapping with operatorfunc
+    vim.keymap.set('n', 'gP', function()
+      vim.o.operatorfunc = "v:lua.remote_replace.start"
+      return "g@"
+    end, { expr = true, noremap = true })
+
+    -- Visual mode mapping to execute
+    vim.keymap.set('v', '<CR>', remote_replace.remote_replace_execute,
+      { noremap = true })
+<
+
+==============================================================================
+vim:tw=78:ts=8:ft=help:norl:
