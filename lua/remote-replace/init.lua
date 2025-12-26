@@ -5,27 +5,29 @@ local default_opts = {
   mappings = {}
 }
 
+local execute_mapping = nil
+
 M.setup = function(opts)
   opts = H.set_opts(opts, default_opts) -- TODO
 
   if opts.mappings.operator ~= nil then
-    vim.keymap.set('v', opts.mappings.operator, function()
-      M.remote_replace_start("char")
-    end, { noremap = true, desc = "Start remote replacement operation" })
+    vim.keymap.set('v', opts.mappings.operator, M.start_visual, {
+      noremap = true, desc = "Start remote replacement operation" })
 
     vim.keymap.set('n', opts.mappings.operator, function()
-      vim.o.operatorfunc = "v:lua.remote_replace.start"
+      vim.o.operatorfunc = "v:lua.remote_replace.start_op"
       return "g@"
     end, { expr = true, noremap = true, desc = "Start remote replacement operation" })
   end
 
   if opts.mappings.execute_visual ~= nil then
-    vim.keymap.set('v', '<CR>', M.remote_replace_execute,
+    execute_mapping = opts.mappings.execute_visual
+    vim.keymap.set('v', '<CR>', M.execute,
       { noremap = true, desc = "Execute pending remote replacement operation", })
   end
 end
 
-M.remote_replace_execute = function()
+M.execute = function()
   if vim.b.remote_replace == nil then return end
 
   H.feed_esc_key()
@@ -36,12 +38,14 @@ M.remote_replace_execute = function()
     return
   end
 
+  local rr = vim.b.remote_replace
+
   -- replace text from position selection_start to position selection_end
   -- with the contents of the variable 'text'
-  local start_line = vim.b.remote_replace.selection_start[2] - 1
-  local start_col = vim.b.remote_replace.selection_start[3] - 1
-  local end_line = vim.b.remote_replace.selection_end[2] - 1
-  local end_col = vim.b.remote_replace.selection_end[3]
+  local start_line = rr.selection_start[2] - 1
+  local start_col = rr.selection_start[3] - 1
+  local end_line = rr.selection_end[2] - 1
+  local end_col = rr.selection_end[3]
 
   -- Replace the text (as a single-line array)
   vim.api.nvim_buf_set_text(0, start_line, start_col, end_line, end_col, { text })
@@ -55,24 +59,38 @@ end
 
 
 -- Yank from remote location and paste over current text object
-M.remote_replace_start = function(motion_type)
+M.start = function()
+  vim.b.remote_replace = {
+    selection_start = vim.fn.getpos("'["),
+    selection_end = vim.fn.getpos("']"),
+  }
+
+  if execute_mapping ~= nil then
+    vim.notify(
+      "Select the text that will replace this text and press " .. tostring(execute_mapping),
+      vim.log.levels.INFO)
+  end
+end
+
+M.start_op = function(motion_type)
   if motion_type ~= "char" then
     vim.notify("Unsupported motion type for this operator: " .. motion_type, vim.log.levels.ERROR)
     return
   end
-
-  -- Need to escape from visual mode in order to access marks '< and '>
-  H.feed_esc_key()
-
-  vim.b.remote_replace = {
-    selection_start = vim.fn.getpos("'<"),
-    selection_end = vim.fn.getpos("'>"),
-  }
-
-  vim.notify("Select the text that will replace this text and press <CR>", vim.log.levels.INFO)
+  M.start()
 end
 
-_G.remote_replace = { start = M.remote_replace_start }
+_G.remote_replace = { start_op = M.start_op }
+
+M.start_visual = function()
+  -- Need to escape from visual mode in order to access marks '< and '>
+  H.feed_esc_key()
+  -- set '[ and '] marks to '< and '>
+  H.copy_mark('<', '[')
+  H.copy_mark('>', ']')
+
+  M.start()
+end
 
 ---------------------------------------
 
@@ -84,6 +102,11 @@ end
 -- E.g: `opts = set_opts(opts, { some_default = false })`
 H.set_opts = function(opts, defaults)
   return vim.tbl_extend("force", defaults, opts or {})
+end
+
+H.copy_mark = function(src, dest)
+  local pos = vim.api.nvim_buf_get_mark(0, src)
+  vim.api.nvim_buf_set_mark(0, dest, pos[1], pos[2], {})
 end
 
 --- Returns nil if selection is multi-line
@@ -107,7 +130,7 @@ H.get_selected_text = function()
   -- Get the text (assuming current buffer)
   local text = vim.api.nvim_buf_get_text(0, row, start_col, row, end_col, {})
 
-  return text
+  return text[1]
 end
 
 ---------------------------------------
